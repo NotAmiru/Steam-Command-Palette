@@ -29,6 +29,14 @@ export default async function main() {
 	window.addEventListener('focus', readHotkey); // picks up a shortcut changed in the settings
 	window.addEventListener('keydown', (e) => {
 		if (!(e.ctrlKey || e.altKey || e.metaKey || /^F\d{1,2}$/.test(e.key))) return; // every shortcut needs one of these
+		// Direct section shortcuts (Ctrl+Alt+<digit>) are handled like the palette hotkey.
+		if (e.ctrlKey && e.altKey && !e.shiftKey && !e.metaKey && /^[1-9]$/.test(e.key)) {
+			e.preventDefault();
+			e.stopPropagation();
+			if (e.repeat) return;
+			try { frontend.jumpTo(e.key); } catch (err) { console.warn(LOG, 'section jump failed', err); }
+			return;
+		}
 		if (!matches(e)) return;
 		e.preventDefault();
 		e.stopPropagation();
