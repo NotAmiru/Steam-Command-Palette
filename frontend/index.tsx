@@ -11,6 +11,7 @@ const PAGES = [
 	['Store', 'steam://store'],
 	['Downloads', 'steam://open/downloads'],
 	['Friends list', 'steam://open/friends'],
+	['Activity', 'steam://openurl/https://steamcommunity.com/my/home'],
 	['Community', 'steam://openurl/https://steamcommunity.com/'],
 	['Profile', 'steam://openurl/https://steamcommunity.com/my/'],
 	['Inventory', 'steam://openurl/https://steamcommunity.com/my/inventory/'],
@@ -36,6 +37,51 @@ const ACTIONS = [
 	['Set status: Invisible', 'steam://friends/status/invisible'],
 	['Open Steam console', 'steam://open/console'],
 	['Millennium Library Manager', () => openMillenniumLibraryManager()],
+];
+
+/** Direct section shortcuts: Ctrl+Alt+<digit> jumps straight to a section (no palette). */
+const SECTION_SHORTCUTS = {
+	'1': ['Store', 'steam://store'],
+	'2': ['Library', 'steam://open/games'],
+	'3': ['Downloads', 'steam://open/downloads'],
+	'4': ['Friends', 'steam://open/friends'],
+	'5': ['Activity', 'steam://openurl/https://steamcommunity.com/my/home'],
+	'6': ['Community', 'steam://openurl/https://steamcommunity.com/'],
+	'7': ['Settings', 'steam://open/settings'],
+};
+
+/** Help view content (shown when the query starts with "?"). */
+const HELP_SECTIONS = [
+	{
+		title: 'Prefixes',
+		rows: [
+			['s ', 'Search the store only  —  e.g. "s hollow knight"'],
+			['>', 'List actions  —  status, console, library manager'],
+			[':', 'List Steam pages  —  Library, Store, Downloads, Settings, ...'],
+			['?', 'Show this help'],
+			['(none)', 'Everything  —  library, pages, actions, store'],
+		],
+	},
+	{
+		title: 'Keys',
+		rows: [
+			['↑ ↓', 'Move selection'],
+			['Enter', 'Run the selected item'],
+			['Esc', 'Close'],
+		],
+	},
+	{
+		title: 'Section shortcuts',
+		rows: [
+			['Ctrl+Alt+1', 'Store'],
+			['Ctrl+Alt+2', 'Library'],
+			['Ctrl+Alt+3', 'Downloads'],
+			['Ctrl+Alt+4', 'Friends'],
+			['Ctrl+Alt+5', 'Activity'],
+			['Ctrl+Alt+6', 'Community'],
+			['Ctrl+Alt+7', 'Settings'],
+		],
+	},
 ];
 
 /** Millennium's library manager (quick access panel). */
@@ -113,7 +159,7 @@ const STARTER_CSS = [
 const BASE_CSS = `
 .cmdpal-backdrop,.cmdpal--modal,.cmdpal--hosted{${VARS.map(([k, v]) => `${k}:${v};`).join('')}}
 .cmdpal-backdrop{position:fixed;inset:0;z-index:2147483000;box-sizing:border-box;background:var(--cmdpal-scrim);-webkit-app-region:no-drag}
-.cmdpal{position:absolute;left:calc(var(--cmdpal-inset) + (100% - 2 * var(--cmdpal-inset) - var(--cmdpal-w)) * var(--cmdpal-x, 50) / 100);top:calc(var(--cmdpal-inset) + (100% - 2 * var(--cmdpal-inset) - var(--cmdpal-h)) * var(--cmdpal-y, 50) / 100);display:flex;flex-direction:column;box-sizing:border-box;width:var(--cmdpal-w);height:var(--cmdpal-h);min-height:0;padding:22px 24px 12px;background:var(--cmdpal-bg);color:var(--cmdpal-text);border:1px solid var(--cmdpal-panel-border);border-radius:4px;box-shadow:0 18px 50px rgba(0,0,0,.5);overflow:hidden;font-size:16px;font-weight:300;-webkit-app-region:no-drag}
+.cmdpal{position:absolute;left:calc(var(--cmdpal-inset) + (100% - 2 * var(--cmdpal-inset) - var(--cmdpal-w)) * var(--cmdpal-x, 50) / 100);top:calc(var(--cmdpal-inset) + (100% - 2 * var(--cmdpal-inset) - var(--cmdpal-h)) * var(--cmdpal-y, 50) / 100);display:flex;flex-direction:column;box-sizing:border-box;width:var(--cmdpal-w);height:var(--cmdpal-h);min-height:0;padding:22px 24px 12px;background:var(--cmdpal-bg);color:var(--cmdpal-text);border:1px solid var(--cmdpal-panel-border);border-radius:var(--cmdpal-radius, 4px);box-shadow:0 18px 50px rgba(0,0,0,.5);overflow:hidden;font-family:var(--cmdpal-font, inherit);font-size:16px;font-weight:300;-webkit-app-region:no-drag}
 .cmdpal--modal{position:relative;left:auto;top:auto;width:auto;max-height:none;height:100%;padding:0;background:transparent;border:0;border-radius:0;box-shadow:none;position:relative;z-index:1000}
 .cmdpal-handle{height:26px;flex:none;-webkit-app-region:drag}
 .cmdpal-inputrow{display:flex;align-items:center;gap:10px;margin:0 13px;border-bottom:1px solid var(--cmdpal-border)}
@@ -133,6 +179,10 @@ const BASE_CSS = `
 .cmdpal-row.is-owned .cmdpal-right{color:var(--cmdpal-owned)}
 .cmdpal-skeleton{height:30px;margin:6px 14px;border-radius:var(--cmdpal-radius);background:var(--cmdpal-tile-bg)}
 .cmdpal-empty{padding:14px;color:var(--cmdpal-dim);font-size:14px}
+.cmdpal-help{padding:2px 14px}
+.cmdpal-help-row{display:flex;align-items:baseline;gap:12px;padding:4px 0;font-size:14px}
+.cmdpal-help-key{flex:none;min-width:96px;color:var(--cmdpal-accent);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;white-space:nowrap}
+.cmdpal-help-desc{color:var(--cmdpal-dim)}
 .cmdpal-footer{margin:0 13px;padding:9px 0 0;border-top:1px solid var(--cmdpal-border);color:var(--cmdpal-dim);font-size:13px}
 
 /* Hosted: the palette is inside a Steam menu window, so it shows above store and community pages. It keeps its
@@ -153,6 +203,103 @@ function ensureStyles(doc) {
 		head.insertBefore(st, head.firstChild);
 	} catch (e) {
 		console.warn('[palette] could not inject styles', e);
+	}
+}
+
+/* ------------------------------------------- theme-agnostic (goal 3) */
+
+const THEME_STYLE_ID = 'cmdpal-theme-style';
+
+/** Resolved palette colours read from the active theme. Populated by refreshTheme(); null until
+ *  the theme has been read, or when the theme is unrecognised (falls back to hardcoded look). */
+let themeColors = null;
+
+/** Parse a CSS declaration block string like ':root {--a: b; --c: d;}' into a {name: value} map. */
+function parseRootColors(css) {
+	const out = {};
+	if (!css || typeof css !== 'string') return out;
+	const re = /(--[a-zA-Z0-9_-]+)\s*:\s*([^;]+);/g;
+	let m;
+	while ((m = re.exec(css)) !== null) out[m[1]] = m[2].trim();
+	return out;
+}
+
+/** Detect the theme's variable prefix from its accent variable: '--aura-accent' → '--aura-'.
+ *  Excludes on-accent / accent-container / accent-ink / accent-rgb so only the true accent matches. */
+function detectPrefix(vars) {
+	for (const name of Object.keys(vars)) {
+		if (/-accent$/.test(name) && !/on-accent|accent-container|accent-ink|accent-rgb/.test(name)) {
+			const idx = name.indexOf('-accent');
+			if (idx > 0) return name.slice(0, idx + 1); // keep the trailing dash
+		}
+	}
+	return null;
+}
+
+/** Read the active theme's resolved colours. Prefix-agnostic: primary source is Millennium's
+ *  Core_GetRootColors (returns the raw :root block, resolved after Live Color Picker); derived
+ *  tokens (radius, glass) are read from the interactive window's computed style.
+ *  --SystemAccentColor is deliberately NOT used — it is #000 unless a global override is set. */
+async function refreshTheme() {
+	try {
+		const api = window.MILLENNIUM_API;
+		const css = api && api.ffi ? await api.ffi('core', 'Core_GetRootColors')() : null;
+		const vars = parseRootColors(css);
+		const prefix = detectPrefix(vars);
+		if (!prefix) {
+			themeColors = null;
+			return themeColors;
+		}
+		const dw = getDesktopPopup()?.window ?? getDesktopPopup()?.m_popup ?? window;
+		const cs = (dw.getComputedStyle(dw.document.documentElement)) || (dw.getComputedStyle(dw.document.body));
+		const v = (suffix) => {
+			const raw = vars[prefix + suffix];
+			if (raw) return raw;
+			return cs ? cs.getPropertyValue(prefix + suffix).trim() : '';
+		};
+		themeColors = {
+			accent: v('accent'),
+			text: v('text'),
+			muted: v('text-muted'),
+			bg: v('surface') || v('canvas') || v('bg'),
+			card: v('surface-card') || v('surface-low'),
+			hover: v('surface-high') || v('glass-menu-hover') || v('surface-highest') || v('surface-card'),
+			border: v('glass-rim') || v('border-subtle') || v('border'),
+			radius: v('r-md') || v('r-sm'),
+			font: v('font-sans') || v('font') || v('font-family'),
+		};
+	} catch (e) {
+		themeColors = null;
+	}
+	return themeColors;
+}
+
+/** Inject the theme's resolved colours (baked literal values, not var() refs) into the palette's
+ *  document, so they apply even if the menu window lacks the theme's injected styles. */
+function applyTheme(doc) {
+	try {
+		if (!doc) return;
+		doc.getElementById(THEME_STYLE_ID)?.remove(); // re-derive on theme change
+		if (!themeColors) return;
+		const c = themeColors;
+		const decls = [
+			['--cmdpal-bg', c.bg],
+			['--cmdpal-text', c.text],
+			['--cmdpal-dim', c.muted],
+			['--cmdpal-selected-bg', c.hover],
+			['--cmdpal-border', c.border],
+			['--cmdpal-tile-bg', c.card],
+			['--cmdpal-radius', c.radius],
+			['--cmdpal-accent', c.accent],
+			['--cmdpal-font', c.font],
+		].filter(([, val]) => val).map(([k, val]) => `${k}: ${val};`);
+		if (!decls.length) return;
+		const st = doc.createElement('style');
+		st.id = THEME_STYLE_ID;
+		st.textContent = `.cmdpal-backdrop,.cmdpal--modal,.cmdpal--hosted{${decls.join('')}}`;
+		(doc.head || doc.documentElement).appendChild(st);
+	} catch (e) {
+		// theme styling is best-effort; ignore failures
 	}
 }
 
@@ -195,6 +342,26 @@ function openUrl(url) {
 	}
 }
 
+/** Ctrl+Alt+<digit> section jump. Returns true when the key was consumed. */
+function tryJumpSection(e) {
+	if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey) return false;
+	const s = SECTION_SHORTCUTS[e.key];
+	if (!s) return false;
+	e.preventDefault();
+	e.stopPropagation();
+	if (!e.repeat) openUrl(s[1]);
+	return true;
+}
+
+/** Called from the web view (webview/preload.ts) when Ctrl+Alt+<digit> is pressed on a store/community page. */
+/** @ffi */
+export function jumpTo(key: string): boolean {
+	const s = SECTION_SHORTCUTS[key];
+	if (!s) return false;
+	openUrl(s[1]);
+	return true;
+}
+
 function ago(ts) {
 	if (!ts) return 'In your library';
 	const s = Date.now() / 1000 - ts;
@@ -224,6 +391,37 @@ function launchId(g) {
 	try { return (BigInt(g.appid) * BigInt(4294967296) + BigInt(33554432)).toString(); } catch { return String(g.appid); }
 }
 
+/** Whether a raw Steam app overview is installed locally. Returns true/false, or null when unknown. */
+function isInstalledRaw(a) {
+	if (!a) return null;
+	for (const k of ['local_per_client_data', 'most_available_per_client_data', 'selected_per_client_data']) {
+		const pc = a[k];
+		if (!pc) continue;
+		const ds = pc.display_status ?? pc.eDisplayStatus ?? pc.m_displayStatus ?? pc.m_display_status;
+		if (typeof ds === 'number') {
+			if (ds === 4 || ds === 11) return true;  // Running / ReadyToLaunch → installed
+			if (ds === 9 || ds === 10) return false; // ReadyToInstall / ReadyToPreload → not installed
+		}
+		if (typeof pc.installed === 'boolean') return pc.installed;
+	}
+	const size = a.size_on_disk ?? a.m_sizeOnDisk ?? a.bytesOnDisk ?? a.m_bytesOnDisk;
+	if (typeof size === 'number') return size > 0;
+	if (typeof a.uninstalled === 'boolean') return !a.uninstalled;
+	if (typeof a.m_uninstalled === 'boolean') return !a.m_uninstalled;
+	if (typeof a.bIsInstalled === 'boolean') return a.bIsInstalled;
+	if (typeof a.m_bIsInstalled === 'boolean') return a.m_bIsInstalled;
+	return null;
+}
+
+/** Whether a library app is installed, combining Steam's "Installed locally" collection + per-client data. */
+function isInstalled(a, id, installedIds, hasLocal) {
+	if (a.type === SHORTCUT_TYPE || isShortcutId(id)) return true; // non-Steam shortcuts are always local
+	if (installedIds.has(id)) return true; // Steam's own "Installed locally" collection
+	const r = isInstalledRaw(a);
+	if (r !== null) return r;
+	return hasLocal ? false : true; // in All Games but not Installed → not installed; else assume installed
+}
+
 /**
  * Games from Steam's in-memory stores (app store plus the library collections, merged by app id).
  * Kept: normal games, non-Steam shortcuts, and anything Steam itself lists in the library
@@ -238,16 +436,20 @@ function getLibrary() {
 		['allAppsCollection', () => cs?.allAppsCollection?.allApps],
 	];
 	const byId = new Map();
+	const installedIds = new Set();
+	let hasLocal = false;
 	const used = [];
 	for (const [label, get] of sources) {
 		let a = null;
 		try { a = appsFrom(get()); } catch {}
 		if (!a || !a.length) continue;
 		used.push(`${label}:${a.length}`);
+		if (label === 'localGamesCollection') hasLocal = true;
 		a.forEach((o) => {
 			const raw = o && (o.appid ?? o.app_id);
 			if (typeof raw !== 'number') return;
 			const id = raw >>> 0; // shortcut ids can arrive as negative 32-bit numbers
+			if (label === 'localGamesCollection') installedIds.add(id);
 			if (!byId.has(id)) byId.set(id, o);
 		});
 	}
@@ -258,7 +460,7 @@ function getLibrary() {
 			return {
 				name: a.display_name ?? a.name, appid: id, type: a.app_type, visible: a.visible_in_game_list === true,
 				last: Math.max(a.rt_last_time_played || 0, a.rt_last_time_locally_played || 0),
-				hash: a.icon_hash, gameid: a.m_gameid,
+				hash: a.icon_hash, gameid: a.m_gameid, installed: isInstalled(a, id, installedIds, hasLocal),
 			};
 		})
 		.filter((a) => a.name && a.appid > 0);
@@ -278,7 +480,7 @@ function getLibrary() {
 			appStore: typeof window.appStore, collectionStore: typeof window.collectionStore,
 		});
 	}
-	return out.map((a) => ({ name: a.name, appid: a.appid, last: a.last, hash: a.hash, gameid: a.gameid, nonSteam: isShortcut(a) }));
+	return out.map((a) => ({ name: a.name, appid: a.appid, last: a.last, hash: a.hash, gameid: a.gameid, nonSteam: isShortcut(a), installed: a.installed }));
 }
 
 /* ----------------------------------------------------------------- fuzzy */
@@ -407,8 +609,10 @@ function priceLabel(p) {
 /* ------------------------------------------------------------ item builder */
 
 function parseQuery(raw) {
+	if (/^\?/.test(raw)) return { mode: 'help', term: '' };
 	if (/^s\s/i.test(raw)) return { mode: 'store', term: raw.slice(2).trim() };
 	if (/^>/.test(raw)) return { mode: 'actions', term: raw.replace(/^>\s?/, '').trim() };
+	if (/^:/.test(raw)) return { mode: 'pages', term: raw.slice(1).trim() };
 	return { mode: 'all', term: raw.trim() };
 }
 
@@ -422,9 +626,21 @@ function buildItems({ mode, term, library, store }) {
 			: library.filter((g) => g.last).sort((a, b) => b.last - a.last).slice(0, 5).map((x) => ({ x, m: null }));
 		if (games.length) {
 			out.push({ kind: 'group', label: term ? 'Library' : 'Recent' });
-			games.forEach((r) => out.push({ kind: 'row', type: 'game', name: r.x.name, m: r.m, sub: r.x.nonSteam ? (r.x.last ? `Non-Steam · ${ago(r.x.last)}` : 'Non-Steam game') : ago(r.x.last), icon: r.x.name[0], appid: r.x.nonSteam ? undefined : r.x.appid, hash: r.x.hash, nonSteam: r.x.nonSteam, right: 'Play', url: `steam://rungameid/${launchId(r.x)}` }));
+			games.forEach((r) => {
+				const g = r.x;
+				const installed = g.nonSteam || g.installed !== false;
+				out.push({ kind: 'row', type: 'game', name: g.name, m: r.m, sub: g.nonSteam ? (g.last ? `Non-Steam · ${ago(g.last)}` : 'Non-Steam game') : (installed ? ago(g.last) : 'Not installed'), icon: g.name[0], appid: g.nonSteam ? undefined : g.appid, hash: g.hash, nonSteam: g.nonSteam, installed, right: installed ? 'Play' : 'Install', url: installed ? `steam://rungameid/${launchId(g)}` : `steam://install/${g.appid}` });
+			});
 		}
 		const pages = term ? rank(PAGES, term, (p) => p[0], 5) : PAGES.slice(0, 4).map((x) => ({ x, m: null }));
+		if (pages.length) {
+			out.push({ kind: 'group', label: 'Steam pages' });
+			pages.forEach((r) => out.push({ kind: 'row', type: 'page', name: r.x[0], m: r.m, sub: 'Go to', icon: '›', right: '', url: r.x[1] }));
+		}
+	}
+
+	if (mode === 'pages') {
+		const pages = term ? rank(PAGES, term, (p) => p[0], PAGES.length) : PAGES.map((x) => ({ x, m: null }));
 		if (pages.length) {
 			out.push({ kind: 'group', label: 'Steam pages' });
 			pages.forEach((r) => out.push({ kind: 'row', type: 'page', name: r.x[0], m: r.m, sub: 'Go to', icon: '›', right: '', url: r.x[1] }));
@@ -476,6 +692,23 @@ function buildItems({ mode, term, library, store }) {
 	return out;
 }
 
+/** The action menu shown for a single library game (Right arrow on a game row). */
+function buildGameMenu(game) {
+	const appid = game.appid;
+	const installed = game.nonSteam || game.installed !== false;
+	const out = [{ name: installed ? 'Play' : 'Install', sub: installed ? 'Launch the game' : 'Download and install the game', icon: installed ? '▶' : '⇩', url: installed ? game.url : `steam://install/${appid}` }];
+	if (appid) {
+		out.push(
+			{ name: 'Store page', sub: 'Open the Steam store page', icon: '↗', url: `steam://store/${appid}` },
+			{ name: 'Library page', sub: 'Open the game in your library', icon: '▣', url: `steam://nav/games/details/${appid}` },
+			{ name: 'Community hub', sub: 'Discussions, guides, workshop', icon: '◉', url: `steam://openurl/https://steamcommunity.com/app/${appid}` },
+			{ name: 'News', sub: 'Announcements and updates', icon: '☰', url: `steam://openurl/https://store.steampowered.com/news/app/${appid}` },
+			{ name: 'Properties', sub: 'Launch options, compatibility, DLC', icon: '⚙', fn: () => { try { window.SteamClient?.Apps?.OpenAppSettingsDialog?.(appid, ''); } catch (e) { console.warn('[palette] properties failed', e); } } },
+		);
+	}
+	return out;
+}
+
 /* ----------------------------------------------------------------- palette */
 
 let modalInst = null; // fallback pop-out modal
@@ -487,6 +720,7 @@ function closePalette() {
 		const m = menuInst;
 		menuInst = null;
 		try { if (m.instance) { m.instance.Hide(); if (m.instance.Close) m.instance.Close(); } } catch (e) { /* already closed */ }
+		setTimeout(restoreFocus, 50); // give Steam a beat to hide the menu, then hand focus back to the main window
 	}
 	if (overlay) {
 		const o = overlay;
@@ -568,10 +802,13 @@ function Palette({ onClose, modal, hosted, onGone }) {
 	const inputRef = useRef(null);
 	const selRef = useRef(null);
 	const wrapRef = useRef(null);
-	useLayoutEffect(() => { ensureStyles(wrapRef.current?.ownerDocument); }, []);
+	const listRef = useRef(null);
+	useLayoutEffect(() => { const d = wrapRef.current?.ownerDocument; ensureStyles(d); applyTheme(d); }, []);
 	const [library, setLibrary] = useState(() => getLibrary());
 	const { mode, term } = parseQuery(raw);
 	const close = () => (onClose ? onClose() : closePalette());
+	const [gameMenu, setGameMenu] = useState(null); // the game whose action menu is open (Right arrow on a game row)
+	const gameItems = useMemo(() => (gameMenu ? buildGameMenu(gameMenu) : null), [gameMenu]);
 
 	useEffect(() => {
 		// a menu window's stylesheets and focus can still be settling: focus again a little later
@@ -583,10 +820,36 @@ function Palette({ onClose, modal, hosted, onGone }) {
 		return () => timers.forEach(clearTimeout);
 	}, []);
 
-	// Hosted: tell the opener when Steam closes the menu (it does when the window loses focus).
+	// Hosted: tell the opener when Steam closes the menu. Steam dismisses the menu natively
+	// (its window loses focus or is hidden) WITHOUT unmounting the React tree, so the effect
+	// cleanup never runs and `menuInst` goes stale — the palette then refuses to reopen.
+	// Listen for the native dismissal signals directly and treat them as "gone".
 	useEffect(() => {
 		if (!hosted) return undefined;
-		return () => { if (onGone) onGone(); };
+		let gone = false;
+		const mark = () => {
+			if (gone) return;
+			gone = true;
+			if (onGone) onGone();
+		};
+		const win = wrapRef.current?.ownerDocument?.defaultView;
+		const doc = wrapRef.current?.ownerDocument;
+		const onBlur = () => mark('blur');
+		const onPagehide = () => mark('pagehide');
+		const onVis = () => { if (doc && doc.visibilityState === 'hidden') mark('visibilitychange-hidden'); };
+		if (win) {
+			win.addEventListener('blur', onBlur);
+			win.addEventListener('pagehide', onPagehide);
+		}
+		if (doc) doc.addEventListener('visibilitychange', onVis);
+		return () => {
+			if (win) {
+				win.removeEventListener('blur', onBlur);
+				win.removeEventListener('pagehide', onPagehide);
+			}
+			if (doc) doc.removeEventListener('visibilitychange', onVis);
+			mark('react-unmount'); // React unmount cleanup (the explicit close path)
+		};
 	}, []);
 
 	// Esc closes from anywhere in the window while the palette is open.
@@ -639,7 +902,7 @@ function Palette({ onClose, modal, hosted, onGone }) {
 	const items = useMemo(() => buildItems({ mode, term, library, store }), [mode, term, library, store]);
 	const runnable = items.filter((i) => i.kind === 'row');
 
-	useEffect(() => { setSel(0); }, [raw]);
+	useEffect(() => { setSel(0); setGameMenu(null); }, [raw]);
 	useEffect(() => { if (!library.length) { const l = getLibrary(); if (l.length) setLibrary(l); } }, [raw]);
 	useEffect(() => { selRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [sel, items]);
 
@@ -650,34 +913,87 @@ function Palette({ onClose, modal, hosted, onGone }) {
 	};
 
 	const onKeyDown = (e) => {
-		if (['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(e.key)) e.stopPropagation();
+		if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape'].includes(e.key)) e.stopPropagation();
+
+		// Backspace on an empty (prefix-only) query removes the prefix and returns to normal mode.
+		if (e.key === 'Backspace' && mode !== 'all' && term === '') {
+			e.preventDefault();
+			setRaw('');
+			return;
+		}
+
+		if (mode === 'help') {
+			if (e.key === 'ArrowDown') { e.preventDefault(); listRef.current?.scrollBy({ top: 48 }); }
+			else if (e.key === 'ArrowUp') { e.preventDefault(); listRef.current?.scrollBy({ top: -48 }); }
+			else if (e.key === 'Escape') { e.preventDefault(); close(); }
+			return;
+		}
+
+		// Game action menu (opened with Right arrow on a game row).
+		if (gameMenu) {
+			const gm = gameItems || [];
+			const gn = gm.length;
+			if (e.key === 'ArrowDown') { e.preventDefault(); if (gn) setSel((sel + 1) % gn); }
+			else if (e.key === 'ArrowUp') { e.preventDefault(); if (gn) setSel((sel - 1 + gn) % gn); }
+			else if (e.key === 'Enter') { e.preventDefault(); run(gm[sel]); }
+			else if (e.key === 'Escape' || e.key === 'ArrowLeft') { e.preventDefault(); setGameMenu(null); setSel(0); }
+			return;
+		}
+
 		const n = runnable.length;
 		if (e.key === 'ArrowDown') { e.preventDefault(); if (n) setSel((sel + 1) % n); }
 		else if (e.key === 'ArrowUp') { e.preventDefault(); if (n) setSel((sel - 1 + n) % n); }
 		else if (e.key === 'Enter') { e.preventDefault(); run(runnable[sel]); }
+		else if (e.key === 'ArrowRight') { const cur = runnable[sel]; if (cur && cur.type === 'game') { e.preventDefault(); setGameMenu(cur); setSel(0); } }
 		else if (e.key === 'Escape') { e.preventDefault(); close(); }
 	};
+
+	/** The prefix characters are "consumed" into the mode chip and hidden from the input;
+	 *  the input only ever shows the term. Rebuild raw from mode + displayed value. */
+	const modePrefix = (m) => (m === 'store' ? 's ' : m === 'actions' ? '>' : m === 'pages' ? ':' : m === 'help' ? '?' : '');
 
 	let ri = -1;
 	const panel = (
 		<div className={cls('cmdpal', modal && 'cmdpal--modal', hosted && 'cmdpal--hosted')} data-mode={mode} ref={wrapRef}>
 			{modal && <div className="cmdpal-handle" />}
 			<div className="cmdpal-inputrow">
-				{mode !== 'all' && <span className="cmdpal-mode">{mode === 'store' ? 'Store only' : 'Actions only'}</span>}
+				{gameMenu ? <span className="cmdpal-mode">▸ {gameMenu.name}</span> : mode !== 'all' && <span className="cmdpal-mode">{mode === 'store' ? 'Store only' : mode === 'actions' ? 'Actions only' : mode === 'pages' ? 'Steam pages' : 'Help'}</span>}
 				<input
 					ref={inputRef}
 					className="cmdpal-input"
-					value={raw}
-					onChange={(e) => setRaw(e.target.value)}
+					value={mode === 'all' ? raw : term}
+					onChange={(e) => setRaw(mode === 'all' ? e.target.value : modePrefix(mode) + e.target.value)}
 					onKeyDown={onKeyDown}
 					placeholder="Search games, pages, actions, or the store"
 					spellCheck={false}
 					autoComplete="off"
 				/>
 			</div>
-			<div className="cmdpal-list">
-				{items.length === 0 && <div className="cmdpal-empty">{library.length ? 'Start typing.' : 'Start typing. Library games are not loaded yet.'}</div>}
-				{items.map((it, k) => {
+			<div className="cmdpal-list" ref={listRef}>
+				{gameMenu ? (
+					<>
+						<div className="cmdpal-group"><span className="cmdpal-group-label">Actions for {gameMenu.name}</span></div>
+						{(gameItems || []).map((it, k) => (
+							<ResultRow key={k} it={it} active={k === sel} rowRef={k === sel ? selRef : null} onHover={() => { if (sel !== k) setSel(k); }} onPick={() => run(it)} />
+						))}
+					</>
+				) : mode === 'help' ? (
+					<div className="cmdpal-help">
+						{HELP_SECTIONS.map((s) => (
+							<div key={s.title}>
+								<div className="cmdpal-group"><span className="cmdpal-group-label">{s.title}</span></div>
+								{s.rows.map((r) => (
+									<div key={r[0]} className="cmdpal-help-row">
+										<span className="cmdpal-help-key">{r[0]}</span>
+										<span className="cmdpal-help-desc">{r[1]}</span>
+									</div>
+								))}
+							</div>
+						))}
+					</div>
+				) : items.length === 0 ? (
+					<div className="cmdpal-empty">{library.length ? 'Start typing.' : 'Start typing. Library games are not loaded yet.'}</div>
+				) : items.map((it, k) => {
 					if (it.kind === 'group') return <div key={k} className="cmdpal-group"><span className="cmdpal-group-label">{it.label}</span><span className="cmdpal-group-right">{it.right || ''}</span></div>;
 					if (it.kind === 'skel') return <div key={k} className="cmdpal-skeleton" />;
 					if (it.kind === 'empty') return <div key={k} className="cmdpal-empty">{it.text}</div>;
@@ -695,7 +1011,7 @@ function Palette({ onClose, modal, hosted, onGone }) {
 					);
 				})}
 			</div>
-			<div className="cmdpal-footer">Up/Down to move, Enter to run, Esc to close. Prefix “s ” searches the store only, “&gt;” lists actions.</div>
+			<div className="cmdpal-footer">{gameMenu ? 'Enter run · ← back · Esc close' : '? help · Esc close'}</div>
 		</div>
 	);
 	if (modal) return <ModalRoot onCancel={close} closeModal={close} bAllowFullSize bHideCloseIcon>{panel}</ModalRoot>;
@@ -808,6 +1124,7 @@ function openHosted() {
 	}
 	try {
 		const m = {};
+		m.win = win; // keep a handle to the menu window so openPalette can verify it is still alive
 		const Host = () => <Palette hosted onClose={closePalette} onGone={() => { if (menuInst === m) menuInst = null; }} />;
 		// no title: the window keeps Steam's menu window title ("Menu"), which themes match to style Steam's menus
 		m.instance = show(<Host />, placeSpot(win), { bForcePopup: true, bOverlapHorizontal: true, bOverlapVertical: false, bCreateHidden: false, bRetainOnHide: false });
@@ -834,6 +1151,7 @@ function openOverlay() {
 	try {
 		const doc = win.document;
 		ensureStyles(doc);
+		applyTheme(doc);
 		host = doc.createElement('div');
 		host.setAttribute('data-cmdpal-host', '');
 		doc.body.appendChild(host);
@@ -874,7 +1192,55 @@ function openModalFallback() {
 	console.error('[palette] all showModal attempts failed');
 }
 
+/** Is a hosted menu still alive and visible? Used to clear a stale menuInst (Steam may have dismissed it). */
+function menuInstAlive(m) {
+	try {
+		const win = m?.win;
+		if (!win || win.closed) return false;
+		const doc = win.document;
+		if (!doc || doc.visibilityState === 'hidden') return false;
+		return true;
+	} catch (e) {
+		return false;
+	}
+}
+
+/** Focus the DESKTOP popup window (the interactive window the menu hangs off) via its OWN
+ *  SteamClient.Window, plus the frontend window as a secondary. No-ops while the palette is
+ *  open, so a retry never steals focus from a freshly-reopened menu. */
+function focusDesktop() {
+	if (menuInst || overlay || modalInst) return;
+	try {
+		const p = getDesktopPopup();
+		const dw = p?.window ?? p?.m_popup;
+		if (dw) {
+			const DW = dw.SteamClient?.Window;
+			if (DW) {
+				if (typeof DW.SetKeyFocus === 'function') DW.SetKeyFocus(true);
+				if (typeof DW.BringToFront === 'function') DW.BringToFront();
+			}
+			if (typeof dw.focus === 'function') dw.focus();
+		}
+	} catch (e) {}
+	try {
+		const W = window.SteamClient?.Window;
+		if (W) { if (typeof W.SetKeyFocus === 'function') W.SetKeyFocus(true); if (typeof W.BringToFront === 'function') W.BringToFront(); }
+	} catch (e) {}
+	try { if (typeof window.focus === 'function') window.focus(); } catch (e) {}
+}
+
+/** After closing the hosted menu, Steam tears the menu window down ASYNCHRONOUSLY, and that
+ *  teardown can blur the desktop window AFTER our first focus attempt (the log shows a
+ *  "DESKTOP window blur" ~1s after close). Retry a few times over ~1.5s to outlast it. */
+function restoreFocus() {
+	[0, 200, 500, 1000].forEach((d) => setTimeout(focusDesktop, d));
+}
+
 function openPalette() {
+	// A hosted menu that Steam dismissed natively (focus loss / hide) can leave menuInst stale
+	// without closePalette() or onGone() ever running. If the menu window is no longer alive,
+	// reset the state so the shortcut can reopen it instead of being mistaken for "close".
+	if (menuInst && !menuInstAlive(menuInst)) { menuInst = null; }
 	if (overlay || menuInst) { closePalette(); return; } // pressing the shortcut again closes it
 	closePalette();
 	if (!openHosted() && !openOverlay()) openModalFallback();
@@ -883,6 +1249,7 @@ function openPalette() {
 let lastOpen = 0;
 
 function onKey(e) {
+	if (tryJumpSection(e)) return; // Ctrl+Alt+<digit> section jumps take priority over the palette
 	if (!capturingHotkey && matchesHotkey(e, hotkey)) {
 		e.preventDefault();
 		e.stopPropagation();
@@ -925,9 +1292,14 @@ function start() {
 	};
 	attach();
 	const timer = setInterval(attach, 2000); // the main window can be recreated; re-attach when it is
+	// Read the active theme's colours (Core_GetRootColors), then refresh on a slow interval
+	// so Live Color Picker / theme changes are picked up without a restart.
+	setTimeout(refreshTheme, 3000);
+	const themeTimer = setInterval(refreshTheme, 30000);
 	window.__commandPalette = {
 		dispose() {
 			clearInterval(timer);
+			clearInterval(themeTimer);
 			const p = getDesktopPopup();
 			[window, p?.window ?? p?.m_popup].forEach((w) => {
 				try { w?.removeEventListener('keydown', onKey, true); if (w) w.__mcpPaletteAttached = false; } catch {}
