@@ -391,6 +391,37 @@ function launchId(g) {
 	try { return (BigInt(g.appid) * BigInt(4294967296) + BigInt(33554432)).toString(); } catch { return String(g.appid); }
 }
 
+/** Whether a raw Steam app overview is installed locally. Returns true/false, or null when unknown. */
+function isInstalledRaw(a) {
+	if (!a) return null;
+	for (const k of ['local_per_client_data', 'most_available_per_client_data', 'selected_per_client_data']) {
+		const pc = a[k];
+		if (!pc) continue;
+		const ds = pc.display_status ?? pc.eDisplayStatus ?? pc.m_displayStatus ?? pc.m_display_status;
+		if (typeof ds === 'number') {
+			if (ds === 4 || ds === 11) return true;  // Running / ReadyToLaunch → installed
+			if (ds === 9 || ds === 10) return false; // ReadyToInstall / ReadyToPreload → not installed
+		}
+		if (typeof pc.installed === 'boolean') return pc.installed;
+	}
+	const size = a.size_on_disk ?? a.m_sizeOnDisk ?? a.bytesOnDisk ?? a.m_bytesOnDisk;
+	if (typeof size === 'number') return size > 0;
+	if (typeof a.uninstalled === 'boolean') return !a.uninstalled;
+	if (typeof a.m_uninstalled === 'boolean') return !a.m_uninstalled;
+	if (typeof a.bIsInstalled === 'boolean') return a.bIsInstalled;
+	if (typeof a.m_bIsInstalled === 'boolean') return a.m_bIsInstalled;
+	return null;
+}
+
+/** Whether a library app is installed, combining Steam's "Installed locally" collection + per-client data. */
+function isInstalled(a, id, installedIds, hasLocal) {
+	if (a.type === SHORTCUT_TYPE || isShortcutId(id)) return true; // non-Steam shortcuts are always local
+	if (installedIds.has(id)) return true; // Steam's own "Installed locally" collection
+	const r = isInstalledRaw(a);
+	if (r !== null) return r;
+	return hasLocal ? false : true; // in All Games but not Installed → not installed; else assume installed
+}
+
 /**
  * Games from Steam's in-memory stores (app store plus the library collections, merged by app id).
  * Kept: normal games, non-Steam shortcuts, and anything Steam itself lists in the library
@@ -405,16 +436,20 @@ function getLibrary() {
 		['allAppsCollection', () => cs?.allAppsCollection?.allApps],
 	];
 	const byId = new Map();
+	const installedIds = new Set();
+	let hasLocal = false;
 	const used = [];
 	for (const [label, get] of sources) {
 		let a = null;
 		try { a = appsFrom(get()); } catch {}
 		if (!a || !a.length) continue;
 		used.push(`${label}:${a.length}`);
+		if (label === 'localGamesCollection') hasLocal = true;
 		a.forEach((o) => {
 			const raw = o && (o.appid ?? o.app_id);
 			if (typeof raw !== 'number') return;
 			const id = raw >>> 0; // shortcut ids can arrive as negative 32-bit numbers
+			if (label === 'localGamesCollection') installedIds.add(id);
 			if (!byId.has(id)) byId.set(id, o);
 		});
 	}
@@ -425,7 +460,7 @@ function getLibrary() {
 			return {
 				name: a.display_name ?? a.name, appid: id, type: a.app_type, visible: a.visible_in_game_list === true,
 				last: Math.max(a.rt_last_time_played || 0, a.rt_last_time_locally_played || 0),
-				hash: a.icon_hash, gameid: a.m_gameid,
+				hash: a.icon_hash, gameid: a.m_gameid, installed: isInstalled(a, id, installedIds, hasLocal),
 			};
 		})
 		.filter((a) => a.name && a.appid > 0);
@@ -445,7 +480,7 @@ function getLibrary() {
 			appStore: typeof window.appStore, collectionStore: typeof window.collectionStore,
 		});
 	}
-	return out.map((a) => ({ name: a.name, appid: a.appid, last: a.last, hash: a.hash, gameid: a.gameid, nonSteam: isShortcut(a) }));
+	return out.map((a) => ({ name: a.name, appid: a.appid, last: a.last, hash: a.hash, gameid: a.gameid, nonSteam: isShortcut(a), installed: a.installed }));
 }
 
 /* ----------------------------------------------------------------- fuzzy */
@@ -591,7 +626,11 @@ function buildItems({ mode, term, library, store }) {
 			: library.filter((g) => g.last).sort((a, b) => b.last - a.last).slice(0, 5).map((x) => ({ x, m: null }));
 		if (games.length) {
 			out.push({ kind: 'group', label: term ? 'Library' : 'Recent' });
-			games.forEach((r) => out.push({ kind: 'row', type: 'game', name: r.x.name, m: r.m, sub: r.x.nonSteam ? (r.x.last ? `Non-Steam · ${ago(r.x.last)}` : 'Non-Steam game') : ago(r.x.last), icon: r.x.name[0], appid: r.x.nonSteam ? undefined : r.x.appid, hash: r.x.hash, nonSteam: r.x.nonSteam, right: 'Play', url: `steam://rungameid/${launchId(r.x)}` }));
+			games.forEach((r) => {
+				const g = r.x;
+				const installed = g.nonSteam || g.installed !== false;
+				out.push({ kind: 'row', type: 'game', name: g.name, m: r.m, sub: g.nonSteam ? (g.last ? `Non-Steam · ${ago(g.last)}` : 'Non-Steam game') : (installed ? ago(g.last) : 'Not installed'), icon: g.name[0], appid: g.nonSteam ? undefined : g.appid, hash: g.hash, nonSteam: g.nonSteam, installed, right: installed ? 'Play' : 'Install', url: installed ? `steam://rungameid/${launchId(g)}` : `steam://install/${g.appid}` });
+			});
 		}
 		const pages = term ? rank(PAGES, term, (p) => p[0], 5) : PAGES.slice(0, 4).map((x) => ({ x, m: null }));
 		if (pages.length) {
@@ -656,7 +695,8 @@ function buildItems({ mode, term, library, store }) {
 /** The action menu shown for a single library game (Right arrow on a game row). */
 function buildGameMenu(game) {
 	const appid = game.appid;
-	const out = [{ name: 'Play', sub: 'Launch the game', icon: '▶', url: game.url }];
+	const installed = game.nonSteam || game.installed !== false;
+	const out = [{ name: installed ? 'Play' : 'Install', sub: installed ? 'Launch the game' : 'Download and install the game', icon: installed ? '▶' : '⇩', url: installed ? game.url : `steam://install/${appid}` }];
 	if (appid) {
 		out.push(
 			{ name: 'Store page', sub: 'Open the Steam store page', icon: '↗', url: `steam://store/${appid}` },
